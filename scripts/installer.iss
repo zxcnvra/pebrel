@@ -1,9 +1,9 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "2.6.6"
+  #define AppVersion "2.6.7"
 #endif
 
 #ifndef NumericVersion
-  #define NumericVersion "2.6.6.0"
+  #define NumericVersion "2.6.7.0"
 #endif
 
 #ifndef Configuration
@@ -37,7 +37,7 @@ AppVersion={#AppVersion}
 AppPublisher=Kuddev
 AppPublisherURL=https://github.com/Kuddev/pebrel
 AppSupportURL=https://github.com/Kuddev/pebrel/issues
-AppUpdatesURL=https://github.com/Kuddev/pebrel/releases
+AppUpdatesURL=https://github.com/zxcnvra/pebrel/releases
 VersionInfoVersion={#NumericVersion}
 VersionInfoTextVersion={#AppVersion}
 VersionInfoCompany=Kuddev

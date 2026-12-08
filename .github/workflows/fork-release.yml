@@ -1,0 +1,180 @@
+name: Fork release (Windows x64 + Linux x64)
+
+run-name: Fork release v${{ inputs.version }}
+
+# Manual only: the upstream release workflow listens to tag pushes and needs
+# signing secrets this fork does not have. The release below is created with
+# GITHUB_TOKEN, so its tag does not start that workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Cargo package version to build (must match nebula_app/Cargo.toml)
+        required: true
+        type: string
+      prerelease:
+        description: Mark the GitHub release as a pre-release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_TOOLCHAIN: "1.97.1"
+
+jobs:
+  check:
+    name: Check version
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare input with Cargo version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cargo_version="$(sed -n 's/^version = "\(.*\)"/\1/p' nebula_app/Cargo.toml | head -n1)"
+          echo "Cargo version: $cargo_version, requested: $VERSION"
+          test "$cargo_version" = "$VERSION"
+
+  linux:
+    name: Linux x86_64 package
+    needs: check
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    env:
+      PACKAGE_VERSION: ${{ inputs.version }}
+      LINUXDEPLOY_VERSION: 1-alpha-20251107-1
+      LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and packaging dependencies
+        run: |
+          bash scripts/install-ci-ubuntu-packages.sh --no-install-recommends \
+            appstream build-essential cmake curl desktop-file-utils dpkg-dev \
+            imagemagick libasound2-dev libdbus-1-dev libegl1-mesa-dev \
+            libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev libudev-dev \
+            libvulkan1 libwayland-dev libx11-dev libx11-xcb-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxcb-xinput-dev libxcb-xkb-dev libxcb1-dev libxi-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev patchelf pkg-config zsh
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: fork-release-linux
+      - name: Build GPUI release binary
+        run: cargo build --locked --release -p nebula --bin pebrel -p nebula_hook --bin pebrel-hook --features nebula/gpui-shell
+      - name: Download pinned linuxdeploy
+        env:
+          LINUXDEPLOY: ${{ runner.temp }}/linuxdeploy-x86_64.AppImage
+        run: |
+          curl --fail --location --retry 3 --retry-all-errors --show-error \
+            --output "$LINUXDEPLOY" \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_VERSION/linuxdeploy-x86_64.AppImage"
+          echo "$LINUXDEPLOY_SHA256  $LINUXDEPLOY" | sha256sum --check --strict
+          chmod 0755 "$LINUXDEPLOY"
+          echo "LINUXDEPLOY=$LINUXDEPLOY" >>"$GITHUB_ENV"
+      - name: Package Linux assets
+        run: |
+          SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$GITHUB_SHA")"
+          export SOURCE_DATE_EPOCH
+          bash scripts/package-linux.sh \
+            --channel stable \
+            --binary target/release/pebrel \
+            --version "$PACKAGE_VERSION" \
+            --output-directory dist \
+            --linuxdeploy "$LINUXDEPLOY" \
+            --force
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64 package
+    needs: check
+    runs-on: windows-2022
+    timeout-minutes: 150
+    env:
+      PACKAGE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: fork-release-windows
+      - name: Prepare pinned Windows console runtime
+        shell: pwsh
+        run: ./scripts/prepare-windows-runtime.ps1 -Destination assets/windows/conhost
+      - name: Build GPUI release binary
+        shell: pwsh
+        run: ./scripts/build-windows-product.ps1 -Configuration release -TargetDirectory target
+      - name: Package ZIP and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/package-release.ps1 -Version $env:PACKAGE_VERSION -PackageBrand Pebrel -OutputDirectory dist -TargetDirectory target -Force
+          ./scripts/build-installer.ps1 -Version $env:PACKAGE_VERSION -PackageBrand Pebrel -OutputDirectory dist -TargetDirectory target -Force
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            dist/*-windows-x64.zip
+            dist/*-windows-x64-setup.exe
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [linux, windows]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          cat > notes.md <<'EOF'
+          Fork of [Kuddev/pebrel](https://github.com/Kuddev/pebrel) v2.6.6 with SSH additions:
+
+          - **Quick connect** — type `user@host`, `user@host:port`, `ssh://user@host:port` or `ssh -p PORT user@host` in Ctrl+K (launcher, Quick Jump, command palette) and pick "Quick connect".
+          - **Saved SSH password** — the "Save in system credential store" checkbox in the SSH password dialog is now on by default.
+          - **sudo password autofill** — in SSH tabs, when `[sudo] password for <login user>:` appears and the host's password is saved, press Enter to paste it. Any other key dismisses the hint.
+          - The built-in updater checks this fork's releases instead of upstream, so upstream updates do not replace these features.
+
+          Downloads: Windows x64 setup/zip; Linux x64 AppImage, .deb and .tar.gz (the AppImage or tar.gz work on Arch/CachyOS).
+          EOF
+          flag=""
+          if [ "$PRERELEASE" = "true" ]; then flag="--prerelease"; fi
+          gh release create "v$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Pebrel $VERSION (fork)" \
+            --notes-file notes.md \
+            $flag

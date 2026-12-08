@@ -17,8 +17,8 @@ use crate::event::{Event, EventType};
 #[cfg(feature = "legacy-shell")]
 use crate::message_bar::{Message, MessageType};
 
-const RELEASES_API: &str = "https://api.github.com/repos/Kuddev/pebrel/releases/latest";
-pub const RELEASES_PAGE: &str = "https://github.com/Kuddev/pebrel/releases";
+const RELEASES_API: &str = "https://api.github.com/repos/zxcnvra/pebrel/releases/latest";
+pub const RELEASES_PAGE: &str = "https://github.com/zxcnvra/pebrel/releases";
 const UPDATE_STATE_FILE: &str = "update_state.json";
 const REMIND_LATER_SECS: u64 = 3 * 24 * 60 * 60;
 
@@ -533,7 +533,7 @@ mod tests {
         use serde_json::json;
 
         let version = "99.0.0";
-        let base = format!("https://github.com/Kuddev/pebrel/releases/download/v{version}");
+        let base = format!("https://github.com/zxcnvra/pebrel/releases/download/v{version}");
         let names = ["x64.zip", "arm64.zip", "x64-setup.exe", "arm64-setup.exe"];
         let assets: Vec<_> = names
             .iter()
