@@ -153,6 +153,7 @@ impl NebulaWorkspace {
             WorkspaceTab::Image { view } => view.read(cx).title.clone().into(),
             WorkspaceTab::Document { view, .. } => view.read(cx).tab_title().into(),
             WorkspaceTab::Code { view, .. } => view.read(cx).tab_title(cx).into(),
+            WorkspaceTab::Kubernetes { view, .. } => view.read(cx).tab_title().into(),
             tab @ WorkspaceTab::Terminal { .. } => {
                 // 标签跟随聚焦 pane 的原生 AI 任务名，普通 shell 回退到目录或主机。
                 // 分屏计数**不拼在这里**：这份字符串还要喂给 runtime
@@ -197,6 +198,7 @@ impl NebulaWorkspace {
             WorkspaceTab::Image { view } => {
                 TabIcon::glyph(crate::display::side_panel::file_type_icon(&view.read(cx).title))
             },
+            WorkspaceTab::Kubernetes { .. } => TabIcon::Symbol(IconName::LayoutDashboard),
             WorkspaceTab::Terminal { .. } => self.terminal_tab_icon(view, dark),
         };
         // The leading icon follows the focused pane. On split tabs, leave the

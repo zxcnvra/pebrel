@@ -34,10 +34,10 @@ mod session_failure;
 mod shell_pointer;
 mod ssh_reconnect;
 mod startup;
-mod sudo_autofill;
 mod startup_command;
 #[cfg(all(test, feature = "gpui-test-support"))]
 pub(super) mod startup_tests;
+mod sudo_autofill;
 mod tab_identity;
 mod typography;
 

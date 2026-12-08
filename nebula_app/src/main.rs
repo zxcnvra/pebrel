@@ -80,6 +80,8 @@ mod input;
 #[cfg(all(feature = "gpui-shell", not(feature = "legacy-shell")))]
 #[path = "product_input.rs"]
 mod input;
+mod kube_model;
+mod kubectl;
 #[path = "i18n/outcomes.rs"]
 mod localized_status;
 mod logging;
@@ -132,8 +134,8 @@ mod ssh_prompt;
 mod ssh_proxy;
 mod ssh_session;
 mod ssh_sftp;
-mod sudo_prompt;
 mod string;
+mod sudo_prompt;
 mod svn_status;
 mod sync;
 mod taskbar;

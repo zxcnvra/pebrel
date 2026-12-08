@@ -60,6 +60,7 @@ fn tab_rows(
                 (language.pick("文档", "Document"), IconName::File.path())
             },
             WorkspaceTab::Code { .. } => (language.pick("代码", "Code"), IconName::File.path()),
+            WorkspaceTab::Kubernetes { .. } => ("Kubernetes", IconName::LayoutDashboard.path()),
         };
         let hint = if tab_ix == workspace.active {
             format!("{current} · {kind}")

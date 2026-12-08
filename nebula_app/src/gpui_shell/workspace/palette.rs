@@ -78,6 +78,7 @@ impl NebulaWorkspace {
             WorkspacePaletteAction::LaunchProfile(profile) => {
                 self.launch_palette_profile(profile, window, cx);
             },
+            WorkspacePaletteAction::Kube(action) => self.run_kube_action(action, window, cx),
         }
     }
 
@@ -137,7 +138,16 @@ impl NebulaWorkspace {
             .and_then(WorkspaceTab::focused_view)
             .is_some_and(|view| view.read(cx).working_directory().is_some());
         let language = crate::gpui_shell::config::ui_language(cx);
-        let rows = self.palette_override.clone().unwrap_or_else(|| {
+        let browsing_pods = self.kube.browsing_pods();
+        let rows = if let Some(rows) = self.kube_pod_rows(language) {
+            rows
+        } else if let Some(mut rows) = self.palette_override.clone() {
+            // Launcher (Ctrl+K) also lists kubeconfig contexts; Quick Jump does not.
+            if self.shell_picker_open {
+                rows.extend(self.kube_context_rows(language));
+            }
+            rows
+        } else {
             let mut rows: Vec<WorkspacePaletteRow> = crate::display::command_palette::catalog()
                 .iter()
                 .filter(|item| Self::palette_action_available(&item.action, has_local_cwd, has_cwd))
@@ -190,8 +200,9 @@ impl NebulaWorkspace {
                 usize::MAX,
                 language.pick("SSH 主机", "SSH HOSTS"),
             ));
+            rows.extend(self.kube_context_rows(language));
             rows
-        });
+        };
         let mut rows: Vec<_> = rows
             .into_iter()
             .filter(|row| {
@@ -227,7 +238,9 @@ impl NebulaWorkspace {
         // connectable row on top, unless the scope excludes SSH hosts or the
         // exact host is already listed.
         let raw_query = self.command_palette_input.read(cx).value().to_string();
-        if let Some(destination) = shell_picker::quick_connect_destination(&raw_query) {
+        if !browsing_pods
+            && let Some(destination) = shell_picker::quick_connect_destination(&raw_query)
+        {
             let action = WorkspacePaletteAction::LaunchSshHost(destination.clone());
             let scope_allows = self.quick_jump_filter.is_none_or(|filter| filter.matches(&action))
                 && !(self.shell_picker_open

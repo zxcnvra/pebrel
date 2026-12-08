@@ -710,7 +710,8 @@ impl NebulaWorkspace {
                             ),
                     ),
             )
-            .child(self.wrap_tabs_scroll_list(items, rows.len(), cx));
+            .child(self.wrap_tabs_scroll_list(items, rows.len(), cx))
+            .children(self.sidebar_kube_entry(cx));
         sidebar
     }
 

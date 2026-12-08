@@ -30,6 +30,7 @@ impl NebulaWorkspace {
                 Some(WorkspaceTab::Settings { view, .. }) => view.read(cx).focus_handle(cx),
                 Some(WorkspaceTab::Document { view, .. }) => view.read(cx).focus_handle(cx),
                 Some(WorkspaceTab::Code { view, .. }) => view.read(cx).focus_handle(cx),
+                Some(WorkspaceTab::Kubernetes { view, .. }) => view.read(cx).focus_handle(cx),
                 Some(WorkspaceTab::Image { view }) => view.read(cx).focus_handle(cx),
                 None => return,
             }

@@ -115,6 +115,7 @@ impl NebulaWorkspace {
             WorkspaceTab::Sleeping(_) => None,
             WorkspaceTab::Document { view, .. } => Some(view.entity_id()),
             WorkspaceTab::Code { view, .. } => Some(view.entity_id()),
+            WorkspaceTab::Kubernetes { view, .. } => Some(view.entity_id()),
             WorkspaceTab::Image { view } => Some(view.entity_id()),
             WorkspaceTab::Settings { view, .. } => Some(view.entity_id()),
         });

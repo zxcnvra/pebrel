@@ -60,6 +60,7 @@ mod documents;
 mod export;
 mod file_tree;
 mod key_actions;
+mod kube;
 mod launcher_menu;
 mod logos;
 mod notifications;
@@ -239,6 +240,11 @@ enum WorkspaceTab {
         view: Entity<crate::gpui_shell::code_tab::CodeTabView>,
         _subscription: Subscription,
     },
+    /// Kubernetes resource browser (one per window; see `kube::open_kube_tab`).
+    Kubernetes {
+        view: Entity<crate::gpui_shell::kube_tab::KubeTabView>,
+        _subscription: Subscription,
+    },
 }
 
 /// Temporary reader focus state. It belongs to the active document session,
@@ -376,6 +382,8 @@ enum WorkspacePaletteAction {
     LaunchShell(crate::shell_detect::DetectedShell),
     /// 设置页“导入终端目录”落盘的可执行文件快照。
     LaunchProfile(crate::config::ui_config::Profile),
+    /// kubectl contexts, pod browser rows and the commands they open.
+    Kube(kube::KubeAction),
 }
 
 #[derive(Clone, Copy)]
@@ -634,6 +642,8 @@ pub struct NebulaWorkspace {
     /// （AI 会话恢复、新建终端的 Shell 选择）。关闭面板时必须清掉，
     /// 否则下一次 Ctrl+Shift+P 会打开上一次那份专用列表。
     palette_override: Option<Vec<WorkspacePaletteRow>>,
+    /// Kubernetes context cache and pod browser of the palette.
+    kube: kube::KubeState,
     /// 三点 / Ctrl+K 打开的是旧壳 `PaletteMode::Profiles`，要画
     /// 全部/SSH/Shell 芯片；Ctrl+Shift+P 的命令目录不走这条。
     shell_picker_open: bool,
@@ -894,6 +904,7 @@ impl NebulaWorkspace {
             vcs_list: vcs_panel::VcsList::default(),
             vcs_discard_confirm: None,
             palette_override: None,
+            kube: kube::KubeState::default(),
             shell_picker_open: false,
             launcher_menu: None,
             launcher_admin_task: None,
@@ -978,6 +989,8 @@ impl NebulaWorkspace {
             Self::start_shell_event_pump(shell_events, cx);
         }
         this.apply_custom_keybinds(cx);
+        // Background, local only: decides whether the sidebar shows Kubernetes.
+        this.refresh_kube_contexts(cx);
         let workspace = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             workspace
@@ -1639,6 +1652,8 @@ impl NebulaWorkspace {
         self.shell_picker_open = false;
         self.launcher_filter = crate::display::command_palette::LauncherFilter::All;
         self.quick_jump_filter = None;
+        self.kube.leave_pods();
+        self.refresh_kube_contexts(cx);
         self.reset_palette_query(
             workspace_ui_language().pick("输入命令…", "Type a command..."),
             window,
@@ -1648,6 +1663,7 @@ impl NebulaWorkspace {
     }
 
     fn dismiss_palette_state(&mut self) {
+        self.kube.leave_pods();
         self.launcher_menu = None;
         self.command_palette_open = false;
         self.palette_override = None;
@@ -1718,6 +1734,8 @@ impl NebulaWorkspace {
             language,
         );
         self.palette_override = Some(rows);
+        self.kube.leave_pods();
+        self.refresh_kube_contexts(cx);
         self.shell_picker_open = true;
         self.launcher_filter = crate::display::command_palette::LauncherFilter::All;
         self.quick_jump_filter = None;

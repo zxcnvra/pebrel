@@ -968,6 +968,7 @@ impl NebulaWorkspace {
                     WorkspaceTab::Image { .. } => ("image", None, None, None, Vec::new()),
                     WorkspaceTab::Document { .. } => ("document", None, None, None, Vec::new()),
                     WorkspaceTab::Code { .. } => ("code", None, None, None, Vec::new()),
+                    WorkspaceTab::Kubernetes { .. } => ("kubernetes", None, None, None, Vec::new()),
                 };
                 RuntimeTab {
                     tab_id: self.tab_meta.get(index).map(|meta| meta.runtime_id.0.clone()),

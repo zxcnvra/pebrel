@@ -60,6 +60,9 @@ impl Render for NebulaWorkspace {
                 Some(WorkspaceTab::Code { view, .. }) => {
                     Some(gpui::IntoElement::into_any_element(view.clone()))
                 },
+                Some(WorkspaceTab::Kubernetes { view, .. }) => {
+                    Some(gpui::IntoElement::into_any_element(view.clone()))
+                },
                 None => None,
             }
         };

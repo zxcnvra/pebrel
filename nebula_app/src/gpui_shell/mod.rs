@@ -33,6 +33,7 @@ mod file_editor;
 mod file_preview;
 mod font_loading;
 pub mod http;
+pub mod kube_tab;
 pub mod math_view;
 mod molecule_view;
 mod motion;

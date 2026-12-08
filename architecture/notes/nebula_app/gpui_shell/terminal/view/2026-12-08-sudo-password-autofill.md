@@ -49,3 +49,15 @@ user, prints a hint and sends the password on the next Enter.
 - Panes using the system OpenSSH (`ssh` typed into a local shell) are not covered.
 - A remote program that prints an identical prompt can still receive the password
   if the user presses Enter on it; the hint makes the action explicit.
+
+## Validation
+
+`cargo test -p nebula --bin pebrel -- sudo_prompt`
+
+## Supersedes
+
+None.
+
+## Revisit when
+
+System OpenSSH panes gain a host identity, or sudo changes its prompt format.
