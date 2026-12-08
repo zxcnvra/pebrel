@@ -223,6 +223,24 @@ impl NebulaWorkspace {
             })
             .collect();
         rows.sort_by_key(|row| row.group_order);
+        // Quick connect (Tabby-style): a typed `user@host[:port]` becomes a
+        // connectable row on top, unless the scope excludes SSH hosts or the
+        // exact host is already listed.
+        let raw_query = self.command_palette_input.read(cx).value().to_string();
+        if let Some(destination) = shell_picker::quick_connect_destination(&raw_query) {
+            let action = WorkspacePaletteAction::LaunchSshHost(destination.clone());
+            let scope_allows = self.quick_jump_filter.is_none_or(|filter| filter.matches(&action))
+                && !(self.shell_picker_open
+                    && self.launcher_filter
+                        == crate::display::command_palette::LauncherFilter::Shell);
+            let already_listed = rows.iter().any(|row| {
+                matches!(&row.action, WorkspacePaletteAction::LaunchSshHost(host)
+                    if host.eq_ignore_ascii_case(&destination))
+            });
+            if scope_allows && !already_listed {
+                rows.insert(0, shell_picker::quick_connect_row(destination, language));
+            }
+        }
         rows
     }
 

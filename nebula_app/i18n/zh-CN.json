@@ -2148,5 +2148,8 @@
   "terminal.ssh_reconnecting": "正在重新连接…",
   "startup": {
     "handover_unconfirmed": "运行中的 Pebrel 未确认打开请求，标签页或窗口可能已经创建。请先检查已有窗口，再决定是否重试；本次启动不会重复发送请求。"
-  }
+  },
+  "terminal.sudo_autofill_hint": "按 Enter 粘贴已保存的 SSH 密码",
+  "launcher.quick_connect": "快速连接",
+  "launcher.quick_connect_group": "快速连接"
 }

@@ -2148,5 +2148,8 @@
   "terminal.ssh_reconnecting": "Reconnecting…",
   "startup": {
     "handover_unconfirmed": "The running Pebrel instance did not confirm the open request. It may already have opened the tab or window. Check the existing window before trying again; this launch will not retry."
-  }
+  },
+  "terminal.sudo_autofill_hint": "Press Enter to paste the saved SSH password",
+  "launcher.quick_connect": "Quick connect",
+  "launcher.quick_connect_group": "Quick connect"
 }

@@ -132,6 +132,7 @@ mod ssh_prompt;
 mod ssh_proxy;
 mod ssh_session;
 mod ssh_sftp;
+mod sudo_prompt;
 mod string;
 mod svn_status;
 mod sync;

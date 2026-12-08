@@ -34,7 +34,9 @@ pub(super) fn show(request: Arc<Prompt>, window: &mut Window, cx: &mut App) {
         },
     };
     let input = cx.new(|cx| InputState::new(window, cx).masked(true));
-    let remember = Rc::new(Cell::new(false));
+    // Same default as the host editor: offer to keep the password whenever the
+    // platform store works, so the next quick connect and sudo prompt reuse it.
+    let remember = Rc::new(Cell::new(allow_save && crate::platform::credentials::can_store()));
     let focus_input = input.clone();
     window.open_dialog(cx, move |dialog, window, _cx| {
         let submitted = request.clone();
@@ -189,7 +191,7 @@ mod tests {
         match response.try_recv() {
             Ok(PromptResponse::Secret { value, save }) => {
                 assert_eq!(&*value, b"test-secret");
-                assert!(!save);
+                assert_eq!(save, crate::platform::credentials::can_store());
             },
             _ => panic!("confirm must deliver the entered password"),
         }

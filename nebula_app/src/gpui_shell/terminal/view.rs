@@ -34,6 +34,7 @@ mod session_failure;
 mod shell_pointer;
 mod ssh_reconnect;
 mod startup;
+mod sudo_autofill;
 mod startup_command;
 #[cfg(all(test, feature = "gpui-test-support"))]
 pub(super) mod startup_tests;
@@ -405,6 +406,8 @@ pub struct TerminalView {
     /// Shared lifecycle owns hook authority, session scope and fallback evidence.
     agent_activity: crate::ai_hook::lifecycle::AgentActivity,
     remote_activity: remote_activity::RemoteActivity,
+    /// Saved-password offer for a live `sudo` prompt in an SSH pane.
+    sudo_autofill: sudo_autofill::SudoAutofill,
     program_status: Option<program_status::ProgramStatus>,
     program_status_seen: bool,
     pty_failed: bool,
@@ -687,6 +690,7 @@ impl TerminalView {
                 self.observe_reading_output(cx);
                 self.flush_pending_runtime_submit(cx);
                 self.flush_pending_shell_command(cx);
+                self.observe_sudo_prompt(cx);
                 // PTY 输出也是「活动」：只刷新停闪静默计时，链活着就不动；
                 // 已停闪断链才重启闪烁（逐批重启相位会让输出风暴期光标
                 // 常亮并额外加帧）。
@@ -1426,6 +1430,10 @@ impl TerminalView {
             cx.stop_propagation();
             return;
         }
+        if self.handle_sudo_autofill_key(ks, cx) {
+            cx.stop_propagation();
+            return;
+        }
 
         if self.reading.panel.is_some() && ks.key.as_str() == "escape" {
             self.close_reading(window, cx);
@@ -1808,6 +1816,7 @@ impl Render for TerminalView {
             if self.ssh_disconnected() {
                 root = root.child(self.ssh_disconnect_notice(cx));
             }
+            root = root.children(self.sudo_autofill_hint(cx));
             // SSH 连接卡片（旧壳 `display::ssh_connect` 的 GPUI 形态）：
             // 状态机/文案/常量直接复用，卡片遮罩盖住空 grid。350ms 显示
             // 门槛由 `visible()` 决定；动画帧驱动粒子与进度插值。

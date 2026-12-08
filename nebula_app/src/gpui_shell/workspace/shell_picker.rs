@@ -74,6 +74,57 @@ pub(super) fn shell_palette_rows(
     rows
 }
 
+/// Parse launcher search text as an ad-hoc SSH target, Tabby-style quick connect:
+/// `user@host`, `user@host:2222`, `user@[::1]:2222`, `ssh://user@host:2222`, or a
+/// full `ssh [-p port] [-l user] host` command line. A login user is required:
+/// the built-in client needs one, and it keeps ordinary words from matching.
+/// The default port is dropped so `host:22` and `host` stay one saved host.
+pub(super) fn quick_connect_destination(query: &str) -> Option<String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return None;
+    }
+    let destination = if query.split_whitespace().next() == Some("ssh") {
+        crate::ssh::ssh_destination(query)?
+    } else if query.contains(char::is_whitespace) {
+        return None;
+    } else {
+        query.to_owned()
+    };
+    let address = destination.strip_prefix("ssh://").unwrap_or(&destination);
+    let (user, host_port) = address.rsplit_once('@')?;
+    if user.is_empty() {
+        return None;
+    }
+    crate::ssh_profiles::validate_ssh_destination(&destination).ok()?;
+    // A bare IPv6 literal (`fe80::22`) has no port; only bracketed or
+    // single-colon forms carry one.
+    let has_port = host_port.starts_with('[') || host_port.matches(':').count() == 1;
+    let address = match address.strip_suffix(":22") {
+        Some(without_port) if has_port => without_port,
+        _ => address,
+    };
+    Some(address.to_owned())
+}
+
+/// The quick-connect row shown above the matches when the query is a target.
+pub(super) fn quick_connect_row(
+    destination: String,
+    language: crate::display::UiLanguage,
+) -> WorkspacePaletteRow {
+    let label = language.text(crate::i18n::Message::LauncherQuickConnect);
+    WorkspacePaletteRow {
+        group_order: 0,
+        group: language.text(crate::i18n::Message::LauncherQuickConnectGroup).to_owned(),
+        label: format!("{label}: {destination}"),
+        hint: "SSH".to_owned(),
+        hint_style: WorkspacePaletteHintStyle::Metadata,
+        search: String::new(),
+        icon: Some(PaletteIcon::Host(crate::display::ui::os_icons::resolve(None))),
+        action: WorkspacePaletteAction::LaunchSshHost(destination),
+    }
+}
+
 /// All GPUI search entry points use the host library's searchable metadata.
 pub(super) fn ssh_palette_rows(
     hosts: &crate::gpui_shell::ssh_hosts::SshHostLists,
@@ -111,6 +162,37 @@ pub(super) fn ssh_palette_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_connect_accepts_user_host_and_port_forms() {
+        let parse = quick_connect_destination;
+        assert_eq!(parse("root@example.com").as_deref(), Some("root@example.com"));
+        assert_eq!(parse("  root@10.0.0.5:2222 ").as_deref(), Some("root@10.0.0.5:2222"));
+        assert_eq!(parse("root@10.0.0.5:22").as_deref(), Some("root@10.0.0.5"));
+        assert_eq!(parse("ssh://admin@host:2200").as_deref(), Some("admin@host:2200"));
+        assert_eq!(parse("admin@[::1]:2200").as_deref(), Some("admin@[::1]:2200"));
+        assert_eq!(parse("admin@fe80::22").as_deref(), Some("admin@fe80::22"));
+        assert_eq!(parse("ssh -p 2222 deploy@web").as_deref(), Some("deploy@web:2222"));
+        assert_eq!(parse("ssh -l deploy web").as_deref(), Some("deploy@web"));
+    }
+
+    #[test]
+    fn quick_connect_ignores_plain_search_text() {
+        for query in [
+            "",
+            "powershell",
+            "example.com",
+            "host:2222",
+            "@host",
+            "root@",
+            "root@host:0",
+            "root@host extra",
+            "ssh web",
+            "ssh root@host uptime",
+        ] {
+            assert_eq!(quick_connect_destination(query), None, "{query}");
+        }
+    }
 
     #[test]
     fn ssh_search_rows_preserve_identity_order_and_metadata_after_reload() {
