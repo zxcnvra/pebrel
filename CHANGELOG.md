@@ -4,6 +4,36 @@ Every release entry is provided in English and Simplified Chinese.
 
 每个版本条目均同时提供英文和简体中文说明。
 
+## 2.6.8 - 2026-12-09 (fork)
+
+- `Pebrel-v2.6.8-windows-x64-setup.exe`, `Pebrel-v2.6.8-windows-x64.zip`, Linux x64 AppImage/.deb/.tar.gz: checksums in `SHA256SUMS` on the GitHub release.
+
+### English
+
+#### Added
+
+- Added a Kubernetes tab with a resource browser (workloads, network, config, storage, cluster), namespace filter, search, sortable columns and a detail panel with Summary, YAML, Events and Logs. Secret values are never shown.
+- Added pod shell and log follow in a new terminal tab, and Delete, rollout Restart and Scale behind explicit confirmation.
+- Added creating objects from YAML templates and editing existing YAML, always checked with a server dry-run before the confirmed change is saved.
+- Added Kubernetes contexts and pods to Ctrl+K.
+
+#### Improved
+
+- Improved the Kubernetes tab in narrow windows and opened pod logs at the newest lines.
+
+### 中文
+
+#### 新增
+
+- 新增 Kubernetes 标签页：资源浏览（工作负载、网络、配置、存储、集群）、命名空间筛选、搜索、列排序，以及包含 Summary、YAML、Events、Logs 的详情面板。Secret 的值从不显示。
+- 新增在新终端标签页中打开 Pod shell 和跟踪日志，以及需明确确认的删除、滚动重启和扩缩容。
+- 新增从 YAML 模板创建对象和编辑现有 YAML，保存确认的更改前总会先在服务器上 dry-run。
+- 新增 Ctrl+K 中的 Kubernetes 上下文和 Pod。
+
+#### 改进
+
+- 改进 Kubernetes 标签页在窄窗口下的布局，Pod 日志打开时显示最新的行。
+
 ## 2.6.6 - 2026-12-03
 
 - `Pebrel-v2.6.6-linux-x64-preview.AppImage`: `PENDING FINAL BUILD`

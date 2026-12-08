@@ -145,6 +145,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/release-notes
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -160,6 +163,9 @@ jobs:
           VERSION: ${{ inputs.version }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
+          if [ -f "docs/release-notes/v$VERSION.md" ]; then
+            cp "docs/release-notes/v$VERSION.md" notes.md
+          else
           cat > notes.md <<'EOF'
           Fork of [Kuddev/pebrel](https://github.com/Kuddev/pebrel) v2.6.6 with SSH additions:
 
@@ -170,6 +176,7 @@ jobs:
 
           Downloads: Windows x64 setup/zip; Linux x64 AppImage, .deb and .tar.gz (the AppImage or tar.gz work on Arch/CachyOS).
           EOF
+          fi
           flag=""
           if [ "$PRERELEASE" = "true" ]; then flag="--prerelease"; fi
           gh release create "v$VERSION" dist/* \
