@@ -2199,5 +2199,11 @@
   "kube_tab.apply_create_body": "服务器已在 dry-run 中接受该清单：\n{output}\n\n要在上下文 {context} 中正式创建吗？",
   "kube_tab.apply_replace_body": "服务器已在 dry-run 中接受该清单：\n{output}\n\n要替换上下文 {context} 中的 {target} 吗？YAML 中缺少的字段将被删除。",
   "kube_tab.discard": "关闭编辑器",
+  "kube_tab.helm_uninstall_title": "卸载 {target}？",
+  "kube_tab.helm_uninstall_body": "发布 {target} 将从上下文 {context} 中卸载，其资源会被删除，此操作无法撤销。",
+  "kube_tab.helm_uninstall": "卸载",
+  "kube_tab.helm_rollback_title": "回滚 {target}？",
+  "kube_tab.helm_rollback_body": "在上下文 {context} 中，{target} 将回到上一个修订版本。",
+  "kube_tab.helm_rollback": "回滚",
   "kubernetes.open_tab": "打开 Kubernetes"
 }

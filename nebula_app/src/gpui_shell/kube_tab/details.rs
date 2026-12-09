@@ -27,6 +27,12 @@ pub(super) enum DetailTab {
     Yaml,
     Events,
     Logs,
+    /// Helm release values / manifest / history and chart values / readme:
+    /// plain text from `helm`.
+    Values,
+    Manifest,
+    History,
+    Readme,
 }
 
 pub(super) struct Detail {
@@ -35,6 +41,9 @@ pub(super) struct Detail {
     tab: DetailTab,
     events: Loadable<Vec<KubeRow>>,
     logs: Loadable<String>,
+    /// Text of the open Helm tab, and which tab it belongs to.
+    text: Loadable<String>,
+    text_tab: Option<DetailTab>,
     container: Option<String>,
     scale: Entity<InputState>,
     busy: bool,
@@ -58,6 +67,8 @@ impl Detail {
             tab: DetailTab::Summary,
             events: Loadable::Idle,
             logs: Loadable::Idle,
+            text: Loadable::Idle,
+            text_tab: None,
             container: None,
             scale,
             busy: false,
@@ -69,10 +80,26 @@ impl Detail {
     pub(super) fn reset_loaded(&mut self) {
         self.events = Loadable::Idle;
         self.logs = Loadable::Idle;
+        self.text = Loadable::Idle;
+        self.text_tab = None;
         self.generation = self.generation.wrapping_add(1);
     }
 
     fn tabs(&self) -> Vec<DetailTab> {
+        match self.kind {
+            ResourceKind::HelmReleases => {
+                return vec![
+                    DetailTab::Summary,
+                    DetailTab::Values,
+                    DetailTab::Manifest,
+                    DetailTab::History,
+                ];
+            },
+            ResourceKind::HelmCharts => {
+                return vec![DetailTab::Summary, DetailTab::Values, DetailTab::Readme];
+            },
+            _ => {},
+        }
         let mut tabs = vec![DetailTab::Summary, DetailTab::Yaml];
         if self.kind != ResourceKind::Events {
             tabs.push(DetailTab::Events);
@@ -90,6 +117,10 @@ fn tab_label(tab: DetailTab) -> &'static str {
         DetailTab::Yaml => "YAML",
         DetailTab::Events => "Events",
         DetailTab::Logs => "Logs",
+        DetailTab::Values => "Values",
+        DetailTab::Manifest => "Manifest",
+        DetailTab::History => "History",
+        DetailTab::Readme => "Readme",
     }
 }
 
@@ -114,6 +145,12 @@ impl KubeTabView {
             .selected_row()
             .map(|row| crate::kube_model::pod_containers(&row.raw))
             .unwrap_or_default();
+        let row_version = self
+            .selected_row()
+            .and_then(|row| row.raw.get("version"))
+            .and_then(|version| version.as_str())
+            .unwrap_or_default()
+            .to_owned();
         let Some(detail) = &mut self.detail else { return };
         let generation = detail.generation;
         let kind = detail.kind;
@@ -180,6 +217,65 @@ impl KubeTabView {
                 })
                 .detach();
             },
+            DetailTab::Values | DetailTab::Manifest | DetailTab::History | DetailTab::Readme
+                if detail.text_tab != Some(detail.tab) =>
+            {
+                let tab = detail.tab;
+                detail.text_tab = Some(tab);
+                detail.text = Loadable::Loading;
+                let version = row_version.clone();
+                let task = cx.background_executor().spawn(async move {
+                    let namespace = key.namespace.clone().unwrap_or_default();
+                    match (kind, tab) {
+                        (ResourceKind::HelmReleases, DetailTab::Values) => crate::helm::release_text(
+                            &context,
+                            &namespace,
+                            &key.name,
+                            crate::helm::ReleaseText::Values,
+                        ),
+                        (ResourceKind::HelmReleases, DetailTab::Manifest) => {
+                            crate::helm::release_text(
+                                &context,
+                                &namespace,
+                                &key.name,
+                                crate::helm::ReleaseText::Manifest,
+                            )
+                        },
+                        (ResourceKind::HelmReleases, _) => crate::helm::release_text(
+                            &context,
+                            &namespace,
+                            &key.name,
+                            crate::helm::ReleaseText::History,
+                        ),
+                        (_, DetailTab::Readme) => crate::helm::chart_text(
+                            &key.name,
+                            &version,
+                            crate::helm::ChartText::Readme,
+                        ),
+                        _ => crate::helm::chart_text(
+                            &key.name,
+                            &version,
+                            crate::helm::ChartText::Values,
+                        ),
+                    }
+                });
+                cx.spawn(async move |this, cx| {
+                    let result = task.await;
+                    let _ = this.update(cx, |view, cx| {
+                        if let Some(detail) = &mut view.detail
+                            && detail.generation == generation
+                            && detail.text_tab == Some(tab)
+                        {
+                            detail.text = match result {
+                                Ok(text) => Loadable::Ready(text),
+                                Err(error) => Loadable::Failed(error),
+                            };
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            },
             _ => {},
         }
     }
@@ -226,6 +322,16 @@ impl KubeTabView {
         let language = crate::gpui_shell::config::ui_language(cx);
         let target = format!("{} {}", detail.kind.kind_name(), detail.key.name);
         let (title, body, ok) = match mutation {
+            KubeMutation::Helm(crate::helm::HelmMutation::Uninstall) => (
+                Message::KubeTabHelmUninstallTitle,
+                Message::KubeTabHelmUninstallBody,
+                Message::KubeTabHelmUninstall,
+            ),
+            KubeMutation::Helm(crate::helm::HelmMutation::Rollback) => (
+                Message::KubeTabHelmRollbackTitle,
+                Message::KubeTabHelmRollbackBody,
+                Message::KubeTabHelmRollback,
+            ),
             KubeMutation::Delete => {
                 (Message::KubeTabDeleteTitle, Message::KubeTabDeleteBody, Message::KubeTabDelete)
             },
@@ -277,7 +383,21 @@ impl KubeTabView {
         let kind = detail.kind;
         let key = detail.key.clone();
         let task = cx.background_executor().spawn(async move {
-            crate::kubectl::mutate(&context, kind, key.namespace.as_deref(), &key.name, &mutation)
+            match &mutation {
+                KubeMutation::Helm(action) => crate::helm::mutate(
+                    &context,
+                    key.namespace.as_deref().unwrap_or_default(),
+                    &key.name,
+                    action,
+                ),
+                _ => crate::kubectl::mutate(
+                    &context,
+                    kind,
+                    key.namespace.as_deref(),
+                    &key.name,
+                    &mutation,
+                ),
+            }
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
@@ -416,7 +536,42 @@ impl KubeTabView {
                     })),
             );
         }
-        if row.is_some() && kind != ResourceKind::Events {
+        if kind == ResourceKind::HelmReleases && row.is_some() {
+            actions = actions.child(
+                Button::new("helm-rollback")
+                    .small()
+                    .ghost()
+                    .icon(IconName::Undo2)
+                    .tooltip(language.text(Message::KubeTabHelmRollback))
+                    .loading(busy)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.confirm_mutation(
+                            KubeMutation::Helm(crate::helm::HelmMutation::Rollback),
+                            window,
+                            cx,
+                        )
+                    })),
+            );
+        }
+        if kind == ResourceKind::HelmReleases && row.is_some() {
+            actions = actions.child(
+                Button::new("helm-uninstall")
+                    .small()
+                    .ghost()
+                    .icon(IconName::Delete)
+                    .text_color(theme.danger)
+                    .tooltip(language.text(Message::KubeTabHelmUninstall))
+                    .loading(busy)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.confirm_mutation(
+                            KubeMutation::Helm(crate::helm::HelmMutation::Uninstall),
+                            window,
+                            cx,
+                        )
+                    })),
+            );
+        }
+        if row.is_some() && kind != ResourceKind::Events && !kind.is_helm() {
             actions = actions.child(
                 Button::new("kube-delete")
                     .small()
@@ -491,6 +646,10 @@ impl KubeTabView {
                 .child(crate::kube_model::yaml(kind, &row.raw))
                 .into_any_element(),
             (Some(_), DetailTab::Events) => self.render_events(cx),
+            (
+                Some(_),
+                DetailTab::Values | DetailTab::Manifest | DetailTab::History | DetailTab::Readme,
+            ) => self.render_text(cx),
             (Some(row), DetailTab::Logs) => self.render_logs(row, cx),
         };
 
@@ -615,6 +774,30 @@ impl KubeTabView {
                         )
                         .child(div().text_sm().text_color(theme.muted_foreground).child(cell(3)))
                 }))
+                .into_any_element(),
+        }
+    }
+
+    /// Plain text from `helm`, in the mono font.
+    fn render_text(&self, cx: &mut Context<'_, Self>) -> gpui::AnyElement {
+        let theme = cx.theme();
+        let language = crate::gpui_shell::config::ui_language(cx);
+        let Some(detail) = &self.detail else { return div().into_any_element() };
+        match &detail.text {
+            Loadable::Idle | Loadable::Loading => loading_row(language, cx),
+            Loadable::Failed(error) => {
+                div().p_4().text_color(theme.danger).child(error.clone()).into_any_element()
+            },
+            Loadable::Ready(text) if text.trim().is_empty() => div()
+                .p_4()
+                .text_color(theme.muted_foreground)
+                .child("—")
+                .into_any_element(),
+            Loadable::Ready(text) => v_flex()
+                .p_4()
+                .font_family(theme.mono_font_family.clone())
+                .text_xs()
+                .children(text.lines().map(|line| div().child(line.to_owned())))
                 .into_any_element(),
         }
     }

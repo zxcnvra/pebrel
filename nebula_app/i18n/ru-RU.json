@@ -269,5 +269,11 @@
   "kube_tab.apply_create_body": "Сервер принял манифест в режиме dry-run:\n{output}\n\nСоздать по-настоящему в контексте {context}?",
   "kube_tab.apply_replace_body": "Сервер принял манифест в режиме dry-run:\n{output}\n\nЗаменить {target} в контексте {context}? Поля, которых нет в YAML, будут удалены.",
   "kube_tab.discard": "Закрыть редактор",
+  "kube_tab.helm_uninstall_title": "Удалить {target}?",
+  "kube_tab.helm_uninstall_body": "Релиз {target} будет удалён из контекста {context} вместе с ресурсами. Это нельзя отменить.",
+  "kube_tab.helm_uninstall": "Удалить релиз",
+  "kube_tab.helm_rollback_title": "Откатить {target}?",
+  "kube_tab.helm_rollback_body": "{target} вернётся к предыдущей ревизии в контексте {context}.",
+  "kube_tab.helm_rollback": "Откатить",
   "kubernetes.open_tab": "Открыть Kubernetes"
 }

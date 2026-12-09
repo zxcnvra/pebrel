@@ -2199,5 +2199,11 @@
   "kube_tab.apply_create_body": "The server accepted the manifest in a dry-run:\n{output}\n\nCreate it for real in context {context}?",
   "kube_tab.apply_replace_body": "The server accepted the manifest in a dry-run:\n{output}\n\nReplace {target} in context {context}? Fields missing from the YAML are removed.",
   "kube_tab.discard": "Close editor",
+  "kube_tab.helm_uninstall_title": "Uninstall {target}?",
+  "kube_tab.helm_uninstall_body": "Release {target} will be uninstalled from context {context}. Its resources are deleted; this cannot be undone.",
+  "kube_tab.helm_uninstall": "Uninstall",
+  "kube_tab.helm_rollback_title": "Roll back {target}?",
+  "kube_tab.helm_rollback_body": "{target} returns to its previous revision in context {context}.",
+  "kube_tab.helm_rollback": "Roll back",
   "kubernetes.open_tab": "Open Kubernetes"
 }

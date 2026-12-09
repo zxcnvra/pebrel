@@ -19,6 +19,7 @@ pub enum KindGroup {
     Config,
     Storage,
     Cluster,
+    Helm,
 }
 
 impl KindGroup {
@@ -29,6 +30,7 @@ impl KindGroup {
             Self::Config => "Config",
             Self::Storage => "Storage",
             Self::Cluster => "Cluster",
+            Self::Helm => "Helm",
         }
     }
 }
@@ -51,6 +53,8 @@ pub enum ResourceKind {
     Nodes,
     Namespaces,
     Events,
+    HelmReleases,
+    HelmCharts,
 }
 
 /// One table column. `width` is a flex weight; the name column is widest.
@@ -65,7 +69,7 @@ const NAMESPACE: Column = Column { title: "Namespace", width: 1.4 };
 const AGE: Column = Column { title: "Age", width: 0.7 };
 
 impl ResourceKind {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Pods,
         Self::Deployments,
         Self::StatefulSets,
@@ -82,6 +86,8 @@ impl ResourceKind {
         Self::Nodes,
         Self::Namespaces,
         Self::Events,
+        Self::HelmReleases,
+        Self::HelmCharts,
     ];
 
     pub fn group(self) -> KindGroup {
@@ -97,6 +103,7 @@ impl ResourceKind {
             Self::ConfigMaps | Self::Secrets => KindGroup::Config,
             Self::PersistentVolumeClaims | Self::PersistentVolumes => KindGroup::Storage,
             Self::Nodes | Self::Namespaces | Self::Events => KindGroup::Cluster,
+            Self::HelmReleases | Self::HelmCharts => KindGroup::Helm,
         }
     }
 
@@ -119,6 +126,8 @@ impl ResourceKind {
             Self::Nodes => "Nodes",
             Self::Namespaces => "Namespaces",
             Self::Events => "Events",
+            Self::HelmReleases => "Releases",
+            Self::HelmCharts => "Charts",
         }
     }
 
@@ -141,6 +150,8 @@ impl ResourceKind {
             Self::Nodes => "Node",
             Self::Namespaces => "Namespace",
             Self::Events => "Event",
+            Self::HelmReleases => "Helm release",
+            Self::HelmCharts => "Helm chart",
         }
     }
 
@@ -163,11 +174,14 @@ impl ResourceKind {
             Self::Nodes => "nodes",
             Self::Namespaces => "namespaces",
             Self::Events => "events",
+            // Not kubectl resources: only the rail id and the tests use these.
+            Self::HelmReleases => "helm-releases",
+            Self::HelmCharts => "helm-charts",
         }
     }
 
     pub fn namespaced(self) -> bool {
-        !matches!(self, Self::PersistentVolumes | Self::Nodes | Self::Namespaces)
+        !matches!(self, Self::PersistentVolumes | Self::Nodes | Self::Namespaces | Self::HelmCharts)
     }
 
     pub fn can_restart(self) -> bool {
@@ -286,6 +300,22 @@ impl ResourceKind {
                 Column { title: "Message", width: 3.6 },
                 NAMESPACE,
                 AGE,
+            ],
+            Self::HelmReleases => &[
+                NAME,
+                NAMESPACE,
+                Column { title: "Chart", width: 1.8 },
+                Column { title: "App version", width: 1.0 },
+                Column { title: "Revision", width: 0.7 },
+                Column { title: "Status", width: 1.0 },
+                Column { title: "Updated", width: 0.7 },
+            ],
+            Self::HelmCharts => &[
+                NAME,
+                Column { title: "Version", width: 0.9 },
+                Column { title: "App version", width: 1.0 },
+                Column { title: "Description", width: 3.6 },
+                Column { title: "Repo", width: 0.9 },
             ],
         }
     }
@@ -453,6 +483,20 @@ fn row(kind: ResourceKind, item: &Value, now: DateTime<Utc>) -> KubeRow {
         }
     }
     match kind {
+        ResourceKind::HelmReleases => {
+            let status = text(item, "/status");
+            b.text(text(item, "/chart"))
+                .text(text(item, "/app_version"))
+                .num(text(item, "/revision").parse().unwrap_or_default())
+                .status(status, helm_tone(status));
+        },
+        ResourceKind::HelmCharts => {
+            b.text(text(item, "/version"))
+                .text(text(item, "/app_version"))
+                .text(text(item, "/description"))
+                .text(text(item, "/repo"));
+            return finish(name, None, b, item);
+        },
         ResourceKind::Pods => {
             let status = pod_status(item);
             let statuses = array(item, "/status/containerStatuses");
@@ -602,6 +646,15 @@ fn row(kind: ResourceKind, item: &Value, now: DateTime<Utc>) -> KubeRow {
     }
     b.age(created, now);
     finish(name, kind.namespaced().then_some(namespace), b, item)
+}
+
+fn helm_tone(status: &str) -> Tone {
+    match status {
+        "deployed" => Tone::Ok,
+        "failed" => Tone::Error,
+        "superseded" | "uninstalled" => Tone::Neutral,
+        _ => Tone::Pending,
+    }
 }
 
 fn finish(name: String, namespace: Option<&str>, b: RowBuilder, item: &Value) -> KubeRow {
@@ -770,6 +823,27 @@ pub fn summary(kind: ResourceKind, item: &Value, now: DateTime<Utc>) -> Vec<(Str
             out.push((label.to_owned(), value));
         }
     };
+    match kind {
+        ResourceKind::HelmReleases => {
+            push("Name", text(item, "/name").to_owned());
+            push("Namespace", text(item, "/namespace").to_owned());
+            push("Chart", text(item, "/chart").to_owned());
+            push("App version", text(item, "/app_version").to_owned());
+            push("Revision", text(item, "/revision").to_owned());
+            push("Status", text(item, "/status").to_owned());
+            push("Updated", text(item, "/updated").to_owned());
+            return out;
+        },
+        ResourceKind::HelmCharts => {
+            push("Chart", text(item, "/chart").to_owned());
+            push("Repo", text(item, "/repo").to_owned());
+            push("Version", text(item, "/version").to_owned());
+            push("App version", text(item, "/app_version").to_owned());
+            push("Description", text(item, "/description").to_owned());
+            return out;
+        },
+        _ => {},
+    }
     let created = text(item, "/metadata/creationTimestamp");
     let age = age_seconds(created, now).map(format_age).unwrap_or_default();
     push(
@@ -960,16 +1034,20 @@ pub fn yaml(kind: ResourceKind, item: &Value) -> String {
 }
 
 impl ResourceKind {
+    pub fn is_helm(self) -> bool {
+        matches!(self, Self::HelmReleases | Self::HelmCharts)
+    }
+
     /// Kinds the editor can create from a template.
     pub fn creatable(self) -> bool {
-        !matches!(self, Self::Events | Self::ReplicaSets)
+        !matches!(self, Self::Events | Self::ReplicaSets | Self::HelmReleases | Self::HelmCharts)
     }
 
     /// Kinds whose current YAML may be edited and sent back with
     /// `kubectl replace`. Secrets are excluded because the tab only ever holds
     /// masked values, and replacing with them would destroy the real data.
     pub fn editable(self) -> bool {
-        !matches!(self, Self::Events | Self::Secrets)
+        !matches!(self, Self::Events | Self::Secrets | Self::HelmReleases | Self::HelmCharts)
     }
 }
 
@@ -1084,7 +1162,9 @@ pub fn template(kind: ResourceKind, namespace: &str) -> String {
         ResourceKind::Nodes
         | ResourceKind::Namespaces
         | ResourceKind::ReplicaSets
-        | ResourceKind::Events => String::new(),
+        | ResourceKind::Events
+        | ResourceKind::HelmReleases
+        | ResourceKind::HelmCharts => String::new(),
     };
     head + &body
 }
@@ -1109,6 +1189,20 @@ mod tests {
             assert_eq!(rows[0].cells.len(), kind.columns().len(), "{kind:?}");
             assert_eq!(rows[0].sort.len(), kind.columns().len(), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn helm_release_row_shows_chart_revision_and_status() {
+        let release = json!({
+            "name": "alloy", "namespace": "obs", "chart": "alloy-1.13.1",
+            "app_version": "v1.20.1", "revision": "3", "status": "failed",
+            "metadata": {"name": "alloy", "namespace": "obs",
+                "creationTimestamp": "2026-12-09T10:00:00Z"}
+        });
+        let row = &rows(ResourceKind::HelmReleases, &json!({"items": [release]}), now())[0];
+        assert_eq!(row.cells, ["alloy", "obs", "alloy-1.13.1", "v1.20.1", "3", "failed", "2h"]);
+        assert_eq!(row.tone, Tone::Error);
+        assert_eq!(row.key.namespace.as_deref(), Some("obs"));
     }
 
     #[test]

@@ -147,6 +147,13 @@ pub fn get_list(
     kind: crate::kube_model::ResourceKind,
     namespace: Option<&str>,
 ) -> Result<serde_json::Value, String> {
+    match kind {
+        crate::kube_model::ResourceKind::HelmReleases => {
+            return crate::helm::list_releases(context, namespace);
+        },
+        crate::kube_model::ResourceKind::HelmCharts => return crate::helm::list_charts(),
+        _ => {},
+    }
     let mut command = kubectl();
     command.args(context_args(context)).args(["get", kind.kubectl_name(), "-o", "json"]);
     if kind.namespaced() {
@@ -266,6 +273,8 @@ pub enum KubeMutation {
     Delete,
     RolloutRestart,
     Scale(u32),
+    /// Handled by `crate::helm::mutate`, never by `kubectl`.
+    Helm(crate::helm::HelmMutation),
 }
 
 pub fn mutate(
@@ -284,6 +293,7 @@ pub fn mutate(
         KubeMutation::Scale(replicas) => {
             command.args(["scale", &target, &format!("--replicas={replicas}")])
         },
+        KubeMutation::Helm(_) => return Err("not a kubectl action".to_owned()),
     };
     if let Some(namespace) = namespace {
         command.args(["-n", namespace]);

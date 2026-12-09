@@ -80,6 +80,7 @@ mod input;
 #[cfg(all(feature = "gpui-shell", not(feature = "legacy-shell")))]
 #[path = "product_input.rs"]
 mod input;
+mod helm;
 mod kube_model;
 mod kubectl;
 #[path = "i18n/outcomes.rs"]

@@ -4,6 +4,22 @@ Every release entry is provided in English and Simplified Chinese.
 
 每个版本条目均同时提供英文和简体中文说明。
 
+## 2.6.9 - 2026-12-09 (fork)
+
+- `Pebrel-v2.6.9-windows-x64-setup.exe`, `Pebrel-v2.6.9-windows-x64.zip`, Linux x64 AppImage/.deb/.tar.gz: checksums in `SHA256SUMS` on the GitHub release.
+
+### English
+
+#### Added
+
+- Added a Helm group to the Kubernetes tab with Releases and Charts. Releases list every release of the context (chart, app version, revision, status, last update) with Summary, Values, Manifest and History, plus Rollback to the previous revision and Uninstall behind a confirmation. Charts list the charts of your `helm repo` repositories with Summary, Values and Readme. `helm` must be in `PATH`.
+
+### 中文
+
+#### 新增
+
+- 在 Kubernetes 标签页新增 Helm 分组，包含 Releases 和 Charts。Releases 列出当前上下文的所有发布（Chart、应用版本、修订版本、状态、最后更新），详情含 Summary、Values、Manifest 和 History，并提供需确认的回滚到上一修订版本和卸载。Charts 列出 `helm repo` 仓库中的 Chart，详情含 Summary、Values 和 Readme。需要 `PATH` 中有 `helm`。
+
 ## 2.6.8 - 2026-12-09 (fork)
 
 - `Pebrel-v2.6.8-windows-x64-setup.exe`, `Pebrel-v2.6.8-windows-x64.zip`, Linux x64 AppImage/.deb/.tar.gz: checksums in `SHA256SUMS` on the GitHub release.
